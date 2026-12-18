@@ -97,7 +97,10 @@ def generate_case_draft(case_data, document_type, overrides):
     template_context = _source_context(template_sources, "T")
     legal_instructions = (
         "Use only the supplied legal authority excerpts for legal propositions. "
-        "Cite a supported legal proposition inline using its exact [L#] marker. "
+        "Cite a supported legal proposition inline using its exact [L#] marker "
+        "in the SAME sentence (before the period) whenever you mention any "
+        "'Section N', 'Sec. N', 'Article N', 'Act, YYYY', or 'Rules, YYYY'. "
+        "Use 'Clause N' for agreement headings, never 'Section N'. "
         "Do not invent statutes, sections, dates, fees, or legal rules. "
         "If a required legal point is unsupported, write "
         "[LEGAL_REVIEW_REQUIRED] in its place."
@@ -117,7 +120,8 @@ def generate_case_draft(case_data, document_type, overrides):
         "Use party names and entity types exactly as supplied; never change or "
         "infer a party's legal form, registration, authority, or status. "
         "Preserve unknown fields as "
-        "[TO BE PROVIDED]; do not guess. Output only the document draft. "
+        "[TO BE PROVIDED]; do not guess. Output plain text only — do not use "
+        "markdown syntax like **, ##, or ---. Output only the document draft. "
         + legal_instructions
     )
     user_prompt = (
@@ -144,7 +148,7 @@ def generate_case_draft(case_data, document_type, overrides):
     ]
     citations = None
     draft_text = ""
-    for attempt in range(2):
+    for attempt in range(3):
         try:
             response = client.chat.completions.create(
                 model=GENERATION_MODEL,
@@ -167,8 +171,9 @@ def generate_case_draft(case_data, document_type, overrides):
         try:
             citations = validate_legal_citations(draft_text, legal_sources)
             break
-        except CitationValidationError:
-            if attempt == 1:
+        except CitationValidationError as error:
+            print(f"[module3] citation validation attempt {attempt + 1} failed: {error}")
+            if attempt == 2:
                 raise
             messages.extend(
                 [
@@ -176,13 +181,15 @@ def generate_case_draft(case_data, document_type, overrides):
                     {
                         "role": "user",
                         "content": (
-                            "Rewrite the draft so it passes the legal citation rules. "
-                            "Use only exact [L#] markers from the supplied legal "
-                            "excerpts. If a legal point has no supporting excerpt, "
-                            "mark it [LEGAL_REVIEW_REQUIRED] or remove it. Do not "
-                            "invent or cite statutes, sections, or legal rules. "
-                            "Use numbered clauses or 'Clause N' for document "
-                            "headings; do not use 'Section N' as a clause heading. "
+                            f"Your draft failed citation validation: {error} "
+                            "Rewrite the draft so it passes EVERY legal citation rule: "
+                            "1) Every sentence containing 'Section N', 'Sec. N', 's. N', "
+                            "'Article N', 'Act, YYYY', or 'Rules, YYYY' MUST include an "
+                            "exact [L#] marker from the supplied legal excerpts in the "
+                            "SAME sentence before the period, OR remove that act/section "
+                            "name and write [LEGAL_REVIEW_REQUIRED]. "
+                            "2) Never output any [T#] marker or unknown [L#] marker. "
+                            "3) Use 'Clause N' for all document headings, NEVER 'Section N'. "
                             "Output only the corrected draft."
                         ),
                     },

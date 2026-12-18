@@ -203,24 +203,61 @@ export default function Module3Page() {
 
   const selectedCase = cases.find((item) => String(item.id) === caseId);
 
+  const uniqueTemplateRefs = draft?.template_references
+    ? Array.from(
+        draft.template_references.reduce<
+          Map<string, { document_title: string; source_file: string; pages: number[] }>
+        >((map, ref) => {
+          const key = `${ref.document_title}::${ref.source_file}`;
+          const existing = map.get(key) || {
+            document_title: ref.document_title,
+            source_file: ref.source_file,
+            pages: [],
+          };
+          for (const page of ref.page_map || []) {
+            if (
+              typeof page.pdf_page_number === "number" &&
+              !existing.pages.includes(page.pdf_page_number)
+            ) {
+              existing.pages.push(page.pdf_page_number);
+            }
+          }
+          map.set(key, existing);
+          return map;
+        }, new Map()).values(),
+      )
+    : [];
+
+  const handleCopyDraft = async () => {
+    if (!draft?.content) return;
+    await navigator.clipboard.writeText(draft.content);
+    setNotice("Draft copied to clipboard.");
+  };
+
+  const handleDownloadDraft = () => {
+    if (!draft?.content) return;
+    const blob = new Blob([draft.content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(draft.title || "legal_draft").replace(/[^a-z0-9]+/gi, "_").toLowerCase()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div className="min-h-screen bg-[#f5f5f0]">
-      <header className="border-b border-[#e0e0d8] px-10 py-6">
-        <p className="text-xs uppercase tracking-[0.18em] text-[#888]">Module 03</p>
-        <h1 className="mt-1 text-2xl font-semibold text-[#1a1a1a]">Document Drafting</h1>
-        <p className="mt-1 text-sm text-[#777]">
+    <div className="min-h-screen bg-[#f5f5f0] font-sans text-[#1a1a1a]">
+      <header className="border-b border-[#e0e0d8] bg-white/60 px-8 py-6">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#888]">Module 03</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#1a1a1a]">Document Drafting</h1>
+        <p className="mt-1 text-sm text-[#666]">
           Prefill from a case, review the details, and create an editable first draft.
         </p>
       </header>
 
-      <main className="px-10 py-6">
-        <div className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <strong>Unavailable:</strong> Module 3 endpoints are disabled until authentication and
-          privacy controls are implemented. Draft generation sends the selected case details to
-          Groq. Templates are structural references, not legal authorities. The current legal
-          corpus is limited to rental-agreement sources. OCR copies of the Transfer of Property Act
-          and UP tenancy Act and Rules are not indexed until a human reviews their pages and legal
-          structure.
+      <main className="mx-auto max-w-[1440px] px-8 py-6">
+        <div className="mb-6 rounded-lg border border-[#e0e0d8] bg-white px-4 py-3 text-xs leading-5 text-[#666]">
+          <span className="font-semibold text-[#1a1a1a]">Note:</span> Draft generation sends selected case details to Groq. Templates are structural references, not legal authorities. Legal-authority RAG citations are currently indexed for rental agreements.
         </div>
 
         {error && (
@@ -401,27 +438,43 @@ export default function Module3Page() {
               </div>
             </section>
 
-            <section className="rounded-md border border-[#e0e0d8] bg-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <section className="min-w-0 rounded-xl border border-[#e0e0d8] bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e0e0d8] pb-4">
                 <div>
                   <h2 className="text-sm font-semibold uppercase tracking-wide text-[#444]">
                     Editable draft
                   </h2>
-                  <p className="mt-1 text-xs text-[#888]">
+                  <p className="mt-0.5 text-xs text-[#888]">
                     {draft
                       ? `Saved draft #${draft.draft_id}${hasUnsavedEdits ? " · Unsaved edits" : " · All edits saved"}`
                       : "Generated content will appear here."}
                   </p>
                 </div>
                 {draft && (
-                  <button
-                    type="button"
-                    onClick={onSaveEdits}
-                    disabled={working || !hasUnsavedEdits || !draft?.content.trim()}
-                    className="rounded border border-[#bbb] px-3 py-2 text-xs font-medium text-[#333] hover:bg-[#f5f5f0] disabled:opacity-50"
-                  >
-                    Save edits
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCopyDraft}
+                      className="rounded-md border border-[#e0e0d8] bg-white px-3 py-1.5 text-xs font-medium text-[#333] transition-colors hover:bg-[#f5f5f0]"
+                    >
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadDraft}
+                      className="rounded-md border border-[#e0e0d8] bg-white px-3 py-1.5 text-xs font-medium text-[#333] transition-colors hover:bg-[#f5f5f0]"
+                    >
+                      Download .txt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSaveEdits}
+                      disabled={working || !hasUnsavedEdits || !draft?.content.trim()}
+                      className="rounded-md bg-[#1a1a1a] px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#333] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Save edits
+                    </button>
+                  </div>
                 )}
               </div>
               <textarea
@@ -435,26 +488,32 @@ export default function Module3Page() {
                   )
                 }
                 placeholder="Select a case and template, then generate a draft."
-                className="mt-4 min-h-[520px] w-full resize-y rounded border border-[#d8d8d0] bg-[#fffefa] p-4 font-mono text-sm leading-6 text-[#222]"
+                className="mt-4 min-h-[540px] w-full resize-y rounded-lg border border-[#e0e0d8] bg-[#fafaf7] p-5 font-sans text-sm leading-7 text-[#1a1a1a] focus:border-[#1a1a1a] focus:outline-none"
               />
 
               {draft && (
-                <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                  <div>
+                <div className="mt-6 grid gap-5 border-t border-[#e0e0d8] pt-5 lg:grid-cols-2">
+                  <div className="min-w-0">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-[#555]">
                       Legal citations
                     </h3>
                     {draft.citations.length ? (
-                      <ul className="mt-2 space-y-2">
+                      <ul className="mt-2.5 space-y-2.5">
                         {draft.citations.map((citation) => (
                           <li
                             key={`${citation.marker}-${citation.source_file}-${citation.section_number}`}
-                            className="rounded border border-[#e6e6df] bg-[#fafaf8] p-3 text-xs text-[#555]"
+                            className="min-w-0 break-words rounded-lg border border-[#e6e6df] bg-[#fafaf8] p-3.5 text-xs text-[#555]"
                           >
-                            <strong>{citation.marker} {citation.document_title}</strong>
-                            {citation.section_number && <span> — Section {citation.section_number}</span>}
-                            <div className="mt-1">{citation.source_file}</div>
-                            <div>
+                            <div className="font-semibold text-[#1a1a1a]">
+                              {citation.marker} {citation.document_title}
+                              {citation.section_number && (
+                                <span className="font-normal text-[#555]"> — Section {citation.section_number}</span>
+                              )}
+                            </div>
+                            <div className="mt-1 break-all text-[#777]">
+                              {citation.source_file.split("/").pop()}
+                            </div>
+                            <div className="mt-1 text-[#666]">
                               PDF page(s):{" "}
                               {citation.page_map.map((page) => page.pdf_page_number).join(", ") || "Not identified"}
                             </div>
@@ -462,24 +521,31 @@ export default function Module3Page() {
                         ))}
                       </ul>
                     ) : (
-                      <p className="mt-2 text-xs text-[#888]">
+                      <p className="mt-2.5 rounded-lg border border-dashed border-[#e0e0d8] bg-[#fafaf8] p-3.5 text-xs text-[#777]">
                         No legal-authority citations were retrieved for this draft. Review all legal
                         points with counsel.
                       </p>
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-[#555]">
                       Template references (not authorities)
                     </h3>
-                    <ul className="mt-2 space-y-2">
-                      {draft.template_references?.map((reference) => (
+                    <ul className="mt-2.5 space-y-2.5">
+                      {uniqueTemplateRefs.map((reference) => (
                         <li
                           key={`${reference.document_title}-${reference.source_file}`}
-                          className="rounded border border-[#e6e6df] bg-[#fafaf8] p-3 text-xs text-[#555]"
+                          className="min-w-0 break-words rounded-lg border border-[#e6e6df] bg-[#fafaf8] p-3.5 text-xs text-[#555]"
                         >
-                          <strong>{reference.document_title}</strong>
-                          <div className="mt-1">{reference.source_file}</div>
+                          <div className="font-semibold text-[#1a1a1a]">{reference.document_title}</div>
+                          <div className="mt-1 break-all text-[#777]">
+                            {reference.source_file.split("/").pop()}
+                          </div>
+                          {reference.pages.length > 0 && (
+                            <div className="mt-1 text-[#666]">
+                              Template page(s): {reference.pages.sort((a, b) => a - b).join(", ")}
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>
