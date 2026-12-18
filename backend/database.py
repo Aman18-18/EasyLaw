@@ -8,7 +8,7 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 
 
 def get_connection():
-    return psycopg.connect(DATABASE_URL)
+    return psycopg.connect(DATABASE_URL, connect_timeout=10)
 
 
 def create_tables():
@@ -75,6 +75,25 @@ def create_tables():
             dates_mentioned JSONB,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
+    """)
+
+    # Module 3 — Document Drafting table
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS drafts (
+            id SERIAL PRIMARY KEY,
+            case_id INTEGER REFERENCES cases(id),
+            template_type VARCHAR(100),
+            title VARCHAR(255),
+            instructions TEXT,
+            content TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
+    cursor.execute("""
+        ALTER TABLE drafts
+        ADD COLUMN IF NOT EXISTS title VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS instructions TEXT
     """)
 
     conn.commit()
