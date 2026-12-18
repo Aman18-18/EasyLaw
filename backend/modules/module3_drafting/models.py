@@ -1,13 +1,28 @@
-from pydantic import BaseModel
-from typing import Optional
+from typing import Literal
+
+from pydantic import BaseModel, Field
 
 
-class DraftRequest(BaseModel):
-    case_id: int
-    template_type: str  # e.g. "legal_notice", "petition", "affidavit", "bail_application", etc.
-    instructions: Optional[str] = None
+DocumentType = Literal[
+    "affidavit",
+    "agreement_to_sell",
+    "demand_notice",
+    "employment_contract",
+    "legal_notice",
+    "mou",
+    "nda",
+    "partnership_deed",
+    "power_of_attorney",
+    "rental_agreement",
+]
 
 
-class DraftUpdateRequest(BaseModel):
-    title: Optional[str] = None
-    content: str
+class DraftGenerationRequest(BaseModel):
+    case_id: int = Field(gt=0)
+    document_type: DocumentType
+    overrides: dict[str, str] = Field(default_factory=dict)
+    consent_to_external_processing: bool = False
+
+
+class DraftEditRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=100000)

@@ -1,4 +1,8 @@
+from pathlib import Path
+
 from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent / ".env")
 load_dotenv()
 
 from fastapi import FastAPI
@@ -9,7 +13,13 @@ from modules.module1_intake.routes import router as intake_router
 from modules.module2_notetaker.routes import router as notetaker_router
 from modules.module3_drafting.routes import router as drafting_router
 
-app = FastAPI(title="EasyLaw Backend")
+app = FastAPI(
+    title="EasyLaw Backend",
+    description=(
+        "Module 3 endpoints are disabled until authentication and privacy "
+        "controls are implemented."
+    ),
+)
 
 app.add_middleware(
     CORSMiddleware,

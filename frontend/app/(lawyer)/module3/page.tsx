@@ -1,430 +1,495 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useEffect, useState } from "react";
 import {
-  getAllCases,
-  createDraft,
-  getAllDrafts,
-  updateDraft,
-  deleteDraft,
-  getWebSocketUrl,
-} from "@/lib/api";
+  DraftCase,
+  DraftSummary,
+  DraftTemplate,
+  SavedDraft,
+  generateDraft,
+  getDraft,
+  getCaseDrafts,
+  getCasePrefill,
+  getDraftCases,
+  getDraftTemplates,
+  saveDraft,
+} from "@/lib/module3";
 
-interface CaseItem {
-  id: number;
-  full_name: string;
-  case_type: string;
-  city: string;
-  state: string;
-  opposing_party?: string;
+const EDITABLE_FIELDS = [
+  ["client_name", "Client name"],
+  ["client_address", "Client address"],
+  ["city", "City"],
+  ["state", "State"],
+  ["pin_code", "PIN code"],
+  ["phone", "Phone"],
+  ["email", "Email"],
+  ["date_of_birth", "Date of birth"],
+  ["aadhar_last4", "Aadhaar (last four only)"],
+  ["case_type", "Case type"],
+  ["incident_date", "Incident date"],
+  ["opposing_party", "Opposing party"],
+  ["claim_amount", "Claim amount"],
+  ["court_preference", "Court preference"],
+  ["fir_number", "FIR number"],
+  ["fir_date", "FIR date"],
+  ["police_station", "Police station"],
+] as const;
+
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return JSON.stringify(value, null, 2);
 }
 
-interface DraftItem {
-  id: number;
-  case_id: number;
-  template_type: string;
-  title: string;
-  instructions?: string;
-  content: string;
-  created_at: string;
-  client_name?: string;
-  case_name?: string;
-  case_type?: string;
-}
-
-const TEMPLATES = [
-  { id: "legal_notice", label: "Legal Notice", desc: "Formal pre-litigation demand or warning notice" },
-  { id: "cheque_bounce_notice", label: "Sec 138 NI Act Notice", desc: "Statutory 15-day demand notice for dishonoured cheque" },
-  { id: "civil_plaint", label: "Civil Plaint / Petition", desc: "Original suit plaint under CPC for civil court filing" },
-  { id: "written_statement", label: "Written Statement", desc: "Defendant's formal reply & parawise denial" },
-  { id: "bail_application", label: "Regular Bail Application", desc: "Bail petition under Sec 437/439 CrPC / BNSS" },
-  { id: "anticipatory_bail", label: "Anticipatory Bail", desc: "Pre-arrest bail application under Sec 438 CrPC / BNSS" },
-  { id: "affidavit", label: "Sworn Affidavit", desc: "Notarised statement of facts on oath" },
-  { id: "consumer_complaint", label: "Consumer Complaint", desc: "Complaint before District/State Consumer Commission" },
-  { id: "writ_petition", label: "Writ Petition (Art. 226)", desc: "High Court constitutional writ petition" },
-  { id: "reply_to_notice", label: "Reply to Legal Notice", desc: "Formal advocate reply refuting allegations" },
-  { id: "vakalatnama_brief", label: "Case Brief & Synopsis", desc: "Structured list of dates, events & legal grounds" },
-];
-
-export default function Module3DraftingPage() {
-  const [cases, setCases] = useState<CaseItem[]>([]);
-  const [drafts, setDrafts] = useState<DraftItem[]>([]);
-  const [selectedCaseId, setSelectedCaseId] = useState<number | "">("");
-  const [templateType, setTemplateType] = useState<string>("legal_notice");
-  const [instructions, setInstructions] = useState<string>("");
-
-  const [activeDraft, setActiveDraft] = useState<DraftItem | null>(null);
-  const [editedTitle, setEditedTitle] = useState<string>("");
-  const [editedContent, setEditedContent] = useState<string>("");
-
-  const [loading, setLoading] = useState<boolean>(true);
-  const [generating, setGenerating] = useState<boolean>(false);
-  const [saving, setSaving] = useState<boolean>(false);
+export default function Module3Page() {
+  const [cases, setCases] = useState<DraftCase[]>([]);
+  const [templates, setTemplates] = useState<DraftTemplate[]>([]);
+  const [templateStorageReady, setTemplateStorageReady] = useState(false);
+  const [caseId, setCaseId] = useState("");
+  const [documentType, setDocumentType] = useState("");
+  const [fields, setFields] = useState<Record<string, unknown>>({});
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
+  const [savedDrafts, setSavedDrafts] = useState<DraftSummary[]>([]);
+  const [caseDescription, setCaseDescription] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [draft, setDraft] = useState<SavedDraft | null>(null);
+  const [savedContent, setSavedContent] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [caseDataLoading, setCaseDataLoading] = useState(false);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [copied, setCopied] = useState<boolean>(false);
-
-  const loadData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [casesRes, draftsRes] = await Promise.all([getAllCases(), getAllDrafts()]);
-      const loadedCases: CaseItem[] = casesRes.cases || [];
-      const loadedDrafts: DraftItem[] = draftsRes.drafts || [];
-      setCases(loadedCases);
-      setDrafts(loadedDrafts);
-
-      if (loadedCases.length > 0 && selectedCaseId === "") {
-        setSelectedCaseId(loadedCases[0].id);
-      }
-      if (loadedDrafts.length > 0 && !activeDraft) {
-        setActiveDraft(loadedDrafts[0]);
-        setEditedTitle(loadedDrafts[0].title);
-        setEditedContent(loadedDrafts[0].content);
-      }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load data");
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCaseId, activeDraft]);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    Promise.allSettled([getDraftCases(), getDraftTemplates()])
+      .then(([caseResult, templateResult]) => {
+        if (caseResult.status === "fulfilled") {
+          setCases(caseResult.value.cases);
+        } else {
+          setError(caseResult.reason instanceof Error ? caseResult.reason.message : "Unable to load cases.");
+        }
+        if (templateResult.status === "fulfilled") {
+          const result = templateResult.value;
+          setTemplates(result.templates);
+          setTemplateStorageReady(result.storage_ready);
+          const defaultTemplate = result.templates.find(
+            (item) => item.document_type === "rental_agreement" && item.ready,
+          ) ?? result.templates.find((item) => item.ready);
+          if (defaultTemplate) setDocumentType(defaultTemplate.document_type);
+        } else {
+          setError((current) => current ?? (templateResult.reason instanceof Error
+            ? templateResult.reason.message
+            : "Unable to load document templates."));
+        }
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  // Real-time WebSocket updates for NEW_DRAFT / NEW_CASE
   useEffect(() => {
-    let ws: WebSocket | null = null;
-    try {
-      ws = new WebSocket(getWebSocketUrl("/ws/dashboard"));
-      ws.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data);
-          if (payload.event === "NEW_DRAFT" || payload.event === "NEW_CASE") {
-            loadData();
-          }
-        } catch {
-          // ignore malformed messages
+    if (!caseId) return;
+    let active = true;
+    Promise.allSettled([
+      getCasePrefill(Number(caseId)),
+      getCaseDrafts(Number(caseId)),
+    ])
+      .then(([prefillResult, draftsResult]) => {
+        if (!active) return;
+        if (prefillResult.status === "fulfilled") {
+          setFields(prefillResult.value.fields);
+          setCaseDescription(displayValue(prefillResult.value.fields.case_description));
+          setOverrides({});
+        } else {
+          setError(prefillResult.reason instanceof Error ? prefillResult.reason.message : "Unable to load case data.");
         }
-      };
-    } catch {
-      // ignore ws connection errors
-    }
+        if (draftsResult.status === "fulfilled") {
+          setSavedDrafts(draftsResult.value.drafts);
+        } else {
+          setError((current) => current ?? (draftsResult.reason instanceof Error
+            ? draftsResult.reason.message
+            : "Unable to load saved drafts."));
+        }
+      })
+      .finally(() => {
+        if (active) setCaseDataLoading(false);
+      });
     return () => {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.close();
-      }
+      active = false;
     };
-  }, [loadData]);
+  }, [caseId]);
 
-  const handleSelectDraft = (draft: DraftItem) => {
-    setActiveDraft(draft);
-    setEditedTitle(draft.title);
-    setEditedContent(draft.content);
-    setStatusMsg(null);
-    setError(null);
+  const hasUnsavedEdits = Boolean(draft && draft.content !== savedContent);
+
+  const updateField = (key: string, value: string) => {
+    setOverrides((current) => ({ ...current, [key]: value }));
+    setConsent(false);
   };
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCaseId) {
-      setError("Please select a client case first.");
-      return;
-    }
+  async function onGenerate() {
+    if (!caseId || !documentType || !consent || caseDataLoading) return;
+    setWorking(true);
     setError(null);
-    setStatusMsg(null);
-    setGenerating(true);
-
+    setNotice(null);
     try {
-      const res = await createDraft(Number(selectedCaseId), templateType, instructions.trim());
-      const newDraft: DraftItem = res.draft;
-      setDrafts((prev) => [newDraft, ...prev]);
-      setActiveDraft(newDraft);
-      setEditedTitle(newDraft.title);
-      setEditedContent(newDraft.content);
-      setStatusMsg("Draft generated and saved.");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to generate draft");
+      const generated = await generateDraft({
+        case_id: Number(caseId),
+        document_type: documentType,
+        overrides: {
+          ...overrides,
+          case_description: caseDescription,
+        },
+        consent_to_external_processing: consent,
+      });
+      setDraft(generated);
+      setSavedContent(generated.content);
+      setSavedDrafts((current) => [
+        {
+          draft_id: generated.draft_id,
+          case_id: generated.case_id,
+          document_type: generated.document_type,
+          title: generated.title ?? `${generated.document_type.replaceAll("_", " ")} draft`,
+          created_at: generated.created_at,
+          updated_at: generated.updated_at,
+        },
+        ...current.filter((item) => item.draft_id !== generated.draft_id),
+      ]);
+      setNotice("Draft created and saved to this case.");
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Draft generation failed.");
     } finally {
-      setGenerating(false);
+      setWorking(false);
     }
-  };
+  }
 
-  const handleSaveEdits = async () => {
-    if (!activeDraft) return;
-    setSaving(true);
+  async function onSaveEdits() {
+    if (!draft) return;
+    setWorking(true);
     setError(null);
-    setStatusMsg(null);
     try {
-      await updateDraft(activeDraft.id, editedContent, editedTitle);
-      setDrafts((prev) =>
-        prev.map((d) =>
-          d.id === activeDraft.id ? { ...d, title: editedTitle, content: editedContent } : d
-        )
-      );
-      setActiveDraft({ ...activeDraft, title: editedTitle, content: editedContent });
-      setStatusMsg("Changes saved to database.");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to save changes");
+      const saved = await saveDraft(draft.draft_id, draft.content);
+      setDraft(saved);
+      setSavedContent(saved.content);
+      setSavedDrafts((current) => current.map((item) => item.draft_id === saved.draft_id
+        ? { ...item, title: saved.title ?? item.title, updated_at: saved.updated_at }
+        : item));
+      setNotice("Draft edits saved.");
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Unable to save draft edits.");
     } finally {
-      setSaving(false);
+      setWorking(false);
     }
-  };
+  }
 
-  const handleDelete = async (draftId: number) => {
+  async function onLoadSavedDraft(draftId: number) {
+    if (!draftId) return;
+    if (hasUnsavedEdits && !window.confirm("Discard unsaved draft edits and open another draft?")) return;
+    setWorking(true);
+    setError(null);
+    setNotice(null);
     try {
-      await deleteDraft(draftId);
-      const remaining = drafts.filter((d) => d.id !== draftId);
-      setDrafts(remaining);
-      if (activeDraft?.id === draftId) {
-        const next = remaining[0] || null;
-        setActiveDraft(next);
-        setEditedTitle(next?.title || "");
-        setEditedContent(next?.content || "");
-      }
-      setStatusMsg("Draft deleted.");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to delete draft");
+      const saved = await getDraft(draftId);
+      setDraft(saved);
+      setSavedContent(saved.content);
+      setDocumentType(saved.document_type);
+      setConsent(false);
+    } catch (cause: unknown) {
+      setError(cause instanceof Error ? cause.message : "Unable to open the saved draft.");
+    } finally {
+      setWorking(false);
     }
-  };
+  }
 
-  const handleCopy = async () => {
-    if (!editedContent) return;
-    await navigator.clipboard.writeText(editedContent);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const handleDownloadTxt = () => {
-    if (!editedContent) return;
-    const blob = new Blob([editedContent], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(editedTitle || "legal_draft").replace(/[^a-z0-9]+/gi, "_").toLowerCase()}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const selectedCase = cases.find((item) => String(item.id) === caseId);
 
   return (
-    <div className="min-h-screen bg-[#f5f5f0] text-[#1a1a1a] p-6 md:p-8">
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-[#e0e0d8] pb-4">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-[#888]">Module 03</p>
-            <h1 className="text-2xl font-semibold tracking-tight">AI Document Drafting</h1>
-            <p className="text-sm text-[#444] mt-1">
-              Generate court-ready Indian legal drafts from case intake records and meeting notes.
-            </p>
-          </div>
-          <div className="text-xs text-[#888]">
-            {drafts.length} {drafts.length === 1 ? "draft" : "drafts"} saved
-          </div>
+    <div className="min-h-screen bg-[#f5f5f0]">
+      <header className="border-b border-[#e0e0d8] px-10 py-6">
+        <p className="text-xs uppercase tracking-[0.18em] text-[#888]">Module 03</p>
+        <h1 className="mt-1 text-2xl font-semibold text-[#1a1a1a]">Document Drafting</h1>
+        <p className="mt-1 text-sm text-[#777]">
+          Prefill from a case, review the details, and create an editable first draft.
+        </p>
+      </header>
+
+      <main className="px-10 py-6">
+        <div className="mb-6 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <strong>Unavailable:</strong> Module 3 endpoints are disabled until authentication and
+          privacy controls are implemented. Draft generation sends the selected case details to
+          Groq. Templates are structural references, not legal authorities. The current legal
+          corpus is limited to rental-agreement sources. OCR copies of the Transfer of Property Act
+          and UP tenancy Act and Rules are not indexed until a human reviews their pages and legal
+          structure.
         </div>
 
-        {/* Alerts */}
         {error && (
-          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
             {error}
           </div>
         )}
-        {statusMsg && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm">
-            {statusMsg}
+        {notice && (
+          <div role="status" className="mb-4 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+            {notice}
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left Column: Generator Form + Draft History */}
-          <div className="lg:col-span-4 space-y-6">
-            <form
-              onSubmit={handleGenerate}
-              className="bg-white border border-[#e0e0d8] rounded-xl p-5 space-y-4"
-            >
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-[#444]">
-                New Draft
-              </h2>
-
-              {/* Case Selector */}
-              <div>
-                <label className="block text-xs font-medium text-[#444] mb-1.5">
-                  Select Client Case
-                </label>
-                <select
-                  value={selectedCaseId}
-                  onChange={(e) => setSelectedCaseId(e.target.value ? Number(e.target.value) : "")}
-                  className="w-full bg-[#f5f5f0] border border-[#e0e0d8] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#1a1a1a]"
-                  disabled={loading || cases.length === 0}
-                >
-                  {cases.length === 0 ? (
-                    <option value="">No cases found — add one in Module 1</option>
-                  ) : (
-                    cases.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        #{c.id} — {c.full_name} ({c.case_type})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              {/* Template Selector */}
-              <div>
-                <label className="block text-xs font-medium text-[#444] mb-1.5">
-                  Document Template
-                </label>
-                <select
-                  value={templateType}
-                  onChange={(e) => setTemplateType(e.target.value)}
-                  className="w-full bg-[#f5f5f0] border border-[#e0e0d8] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#1a1a1a]"
-                >
-                  {TEMPLATES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-[#888] mt-1">
-                  {TEMPLATES.find((t) => t.id === templateType)?.desc}
-                </p>
-              </div>
-
-              {/* Custom Instructions */}
-              <div>
-                <label className="block text-xs font-medium text-[#444] mb-1.5">
-                  Advocate Instructions (Optional)
-                </label>
-                <textarea
-                  rows={4}
-                  value={instructions}
-                  onChange={(e) => setInstructions(e.target.value)}
-                  placeholder="e.g., Emphasize limitation period, include Section 420 IPC / 318 BNS, seek interim injunction..."
-                  className="w-full bg-[#f5f5f0] border border-[#e0e0d8] rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#1a1a1a] resize-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={generating || !selectedCaseId}
-                className="w-full bg-[#1a1a1a] text-white hover:bg-[#333] disabled:opacity-50 disabled:cursor-not-allowed py-2.5 px-4 rounded-lg text-sm font-medium transition-colors"
-              >
-                {generating ? "Drafting with AI..." : "Generate Draft with AI"}
-              </button>
-            </form>
-
-            {/* Saved Drafts List */}
-            <div className="bg-white border border-[#e0e0d8] rounded-xl p-5 space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-wider text-[#444]">
-                Saved Drafts
-              </h2>
-
-              {loading ? (
-                <p className="text-xs text-[#888]">Loading drafts...</p>
-              ) : drafts.length === 0 ? (
-                <p className="text-xs text-[#888]">
-                  No drafts yet. Select a case and generate your first legal document.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                  {drafts.map((d) => {
-                    const isSelected = activeDraft?.id === d.id;
-                    return (
-                      <div
-                        key={d.id}
-                        onClick={() => handleSelectDraft(d)}
-                        className={`p-3 rounded-lg border cursor-pointer transition-colors ${
-                          isSelected
-                            ? "bg-[#f5f5f0] border-[#1a1a1a]"
-                            : "bg-white border-[#e0e0d8] hover:bg-[#fafaf7]"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-medium text-[#1a1a1a] line-clamp-1">
-                            {d.title}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDelete(d.id);
-                            }}
-                            className="text-xs text-[#888] hover:text-red-600 px-1"
-                            title="Delete draft"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                        <p className="text-xs text-[#888] mt-1">
-                          {d.client_name || d.case_name || `Case #${d.case_id}`} •{" "}
-                          {d.template_type.replace(/_/g, " ")}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+        {!loading && !templateStorageReady && (
+          <div role="status" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            Module 3 storage is not ready. Check the database connection; if the schema is missing, apply{" "}
+            <code>backend/migrations/001_module3_rag.sql</code>{" "}and run{" "}
+            <code>backend/scripts/ingest_module3_rag.py</code>{" "}from the setup instructions.
           </div>
+        )}
 
-          {/* Right Column: Editable Document Workspace */}
-          <div className="lg:col-span-8">
-            <div className="bg-white border border-[#e0e0d8] rounded-xl p-6 min-h-[640px] flex flex-col">
-              {activeDraft ? (
-                <>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e0e0d8] pb-4 mb-4">
-                    <input
-                      type="text"
-                      value={editedTitle}
-                      onChange={(e) => setEditedTitle(e.target.value)}
-                      className="text-lg font-semibold text-[#1a1a1a] bg-transparent border-b border-transparent focus:border-[#1a1a1a] focus:outline-none flex-1"
-                    />
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleCopy}
-                        className="px-3 py-1.5 text-xs border border-[#e0e0d8] rounded-md hover:bg-[#f5f5f0] transition-colors"
-                      >
-                        {copied ? "Copied!" : "Copy"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleDownloadTxt}
-                        className="px-3 py-1.5 text-xs border border-[#e0e0d8] rounded-md hover:bg-[#f5f5f0] transition-colors"
-                      >
-                        Download .txt
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveEdits}
-                        disabled={saving}
-                        className="px-3.5 py-1.5 text-xs bg-[#1a1a1a] text-white rounded-md hover:bg-[#333] disabled:opacity-50 transition-colors"
-                      >
-                        {saving ? "Saving..." : "Save Edits"}
-                      </button>
-                    </div>
-                  </div>
+        {!loading && templateStorageReady && templates.some((item) => item.available && !item.ready) && (
+          <div role="status" className="mb-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            Some templates have not been indexed yet. Run the Module 3 ingestion command before using them.
+          </div>
+        )}
 
+        {loading ? (
+          <p className="text-sm text-[#777]">Loading cases and templates...</p>
+        ) : (
+          <div className="grid gap-6 xl:grid-cols-[minmax(340px,0.8fr)_minmax(0,1.2fr)]">
+            <section className="space-y-5">
+              <div className="rounded-md border border-[#e0e0d8] bg-white p-5">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-[#444]">
+                  Draft setup
+                </h2>
+                <label className="mt-4 block text-xs font-medium text-[#666]">
+                  Case
+                  <select
+                    value={caseId}
+                    disabled={working || loading}
+                    onChange={(event) => {
+                      if (hasUnsavedEdits && !window.confirm("Discard unsaved draft edits and switch cases?")) return;
+                      const nextCaseId = event.target.value;
+                      setCaseId(nextCaseId);
+                      setCaseDataLoading(Boolean(nextCaseId));
+                      setFields({});
+                      setOverrides({});
+                      setCaseDescription("");
+                      setSavedDrafts([]);
+                      setDraft(null);
+                      setSavedContent(null);
+                      setConsent(false);
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="mt-1 w-full rounded border border-[#d8d8d0] bg-white px-3 py-2 text-sm text-[#222]"
+                  >
+                    <option value="">Select a Module 1 case</option>
+                    {cases.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        #{item.id} — {item.full_name || "Unnamed client"} — {item.case_type || "Unspecified"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!loading && cases.length === 0 && (
+                  <p className="mt-2 text-xs text-[#888]">No cases are available yet. Create a case in Module 1 first.</p>
+                )}
+
+                <label className="mt-4 block text-xs font-medium text-[#666]">
+                  Document template
+                  <select
+                    value={documentType}
+                    disabled={working || !caseId || caseDataLoading}
+                    onChange={(event) => {
+                      if (hasUnsavedEdits && !window.confirm("Discard unsaved draft edits and change the template?")) return;
+                      setDocumentType(event.target.value);
+                      setDraft(null);
+                      setSavedContent(null);
+                      setConsent(false);
+                    }}
+                    className="mt-1 w-full rounded border border-[#d8d8d0] bg-white px-3 py-2 text-sm text-[#222]"
+                  >
+                    <option value="">Choose an indexed template</option>
+                    {templates.filter((item) => item.available).map((item) => (
+                      <option key={item.document_type} value={item.document_type} disabled={!item.ready}>
+                        {item.label}{item.ready ? "" : " (indexing required)"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="mt-4 block text-xs font-medium text-[#666]">
+                  Saved drafts for this case
+                  <select
+                    value={draft?.case_id === Number(caseId) ? String(draft.draft_id) : ""}
+                    onChange={(event) => void onLoadSavedDraft(Number(event.target.value))}
+                    disabled={!caseId || caseDataLoading || working || savedDrafts.length === 0}
+                    className="mt-1 w-full rounded border border-[#d8d8d0] bg-white px-3 py-2 text-sm text-[#222] disabled:bg-[#f4f4f0]"
+                  >
+                    <option value="">{caseDataLoading ? "Loading saved drafts..." : savedDrafts.length ? "Select a saved draft" : "No saved drafts for this case"}</option>
+                    {savedDrafts.map((item) => (
+                      <option key={item.draft_id} value={item.draft_id}>
+                        {item.title} · #{item.draft_id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                {selectedCase && (
+                  <p className="mt-3 text-xs text-[#777]">
+                    Selected case: #{selectedCase.id}, {selectedCase.city}, {selectedCase.state}
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-md border border-[#e0e0d8] bg-white p-5">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-[#444]">
+                  Prefilled fields
+                </h2>
+                <p className="mt-1 text-xs text-[#888]">
+                  Values come from intake. Blank values remain placeholders unless supplied here.
+                </p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {EDITABLE_FIELDS.map(([key, label]) => (
+                    <label key={key} className="block text-xs font-medium text-[#666]">
+                      {label}
+                      <input
+                        disabled={!caseId || caseDataLoading || working}
+                        value={
+                          overrides[key] ??
+                          displayValue(fields[key])
+                        }
+                        onChange={(event) => updateField(key, event.target.value)}
+                        className="mt-1 w-full rounded border border-[#d8d8d0] px-3 py-2 text-sm text-[#222]"
+                      />
+                    </label>
+                  ))}
+                </div>
+                <label className="mt-3 block text-xs font-medium text-[#666]">
+                  Case description / additional drafting context
                   <textarea
-                    value={editedContent}
-                    onChange={(e) => setEditedContent(e.target.value)}
-                    className="flex-1 w-full font-serif text-sm leading-relaxed text-[#1a1a1a] bg-[#fafaf7] border border-[#e0e0d8] rounded-lg p-5 focus:outline-none focus:border-[#1a1a1a] resize-none min-h-[540px]"
+                    rows={5}
+                    disabled={!caseId || caseDataLoading || working}
+                    value={overrides.case_description ?? caseDescription}
+                    onChange={(event) => {
+                      setCaseDescription(event.target.value);
+                      updateField("case_description", event.target.value);
+                    }}
+                    className="mt-1 w-full rounded border border-[#d8d8d0] px-3 py-2 text-sm text-[#222]"
                   />
-                </>
-              ) : (
-                <div className="flex-1 flex flex-col items-center justify-center text-center text-[#888] p-8">
-                  <p className="text-base font-medium text-[#444]">No draft selected</p>
-                  <p className="text-sm mt-1 max-w-md">
-                    Choose a client case and document template on the left, then click{" "}
-                    <span className="font-medium text-[#1a1a1a]">Generate Draft with AI</span>.
+                </label>
+              </div>
+
+              <div className="rounded-md border border-[#e0e0d8] bg-white p-5">
+                <label className="flex items-start gap-2 text-sm text-[#555]">
+                  <input
+                    type="checkbox"
+                    checked={consent}
+                    disabled={!caseId || !documentType || working || caseDataLoading}
+                    onChange={(event) => setConsent(event.target.checked)}
+                    className="mt-1"
+                  />
+                  <span>
+                    I understand the selected case details and drafting context will be sent to the
+                    configured Groq service. Changing these details resets my consent.
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  onClick={onGenerate}
+                  disabled={!caseId || !documentType || !consent || working || caseDataLoading}
+                  className="mt-4 w-full rounded bg-[#171717] px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-[#333] disabled:cursor-not-allowed disabled:bg-[#aaa]"
+                >
+                  {working ? "Working..." : "Generate draft"}
+                </button>
+              </div>
+            </section>
+
+            <section className="rounded-md border border-[#e0e0d8] bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold uppercase tracking-wide text-[#444]">
+                    Editable draft
+                  </h2>
+                  <p className="mt-1 text-xs text-[#888]">
+                    {draft
+                      ? `Saved draft #${draft.draft_id}${hasUnsavedEdits ? " · Unsaved edits" : " · All edits saved"}`
+                      : "Generated content will appear here."}
                   </p>
                 </div>
+                {draft && (
+                  <button
+                    type="button"
+                    onClick={onSaveEdits}
+                    disabled={working || !hasUnsavedEdits || !draft?.content.trim()}
+                    className="rounded border border-[#bbb] px-3 py-2 text-xs font-medium text-[#333] hover:bg-[#f5f5f0] disabled:opacity-50"
+                  >
+                    Save edits
+                  </button>
+                )}
+              </div>
+              <textarea
+                aria-label="Editable legal document draft"
+                disabled={working || !draft}
+                maxLength={100000}
+                value={draft?.content ?? ""}
+                onChange={(event) =>
+                  setDraft((current) =>
+                    current ? { ...current, content: event.target.value } : current,
+                  )
+                }
+                placeholder="Select a case and template, then generate a draft."
+                className="mt-4 min-h-[520px] w-full resize-y rounded border border-[#d8d8d0] bg-[#fffefa] p-4 font-mono text-sm leading-6 text-[#222]"
+              />
+
+              {draft && (
+                <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-[#555]">
+                      Legal citations
+                    </h3>
+                    {draft.citations.length ? (
+                      <ul className="mt-2 space-y-2">
+                        {draft.citations.map((citation) => (
+                          <li
+                            key={`${citation.marker}-${citation.source_file}-${citation.section_number}`}
+                            className="rounded border border-[#e6e6df] bg-[#fafaf8] p-3 text-xs text-[#555]"
+                          >
+                            <strong>{citation.marker} {citation.document_title}</strong>
+                            {citation.section_number && <span> — Section {citation.section_number}</span>}
+                            <div className="mt-1">{citation.source_file}</div>
+                            <div>
+                              PDF page(s):{" "}
+                              {citation.page_map.map((page) => page.pdf_page_number).join(", ") || "Not identified"}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-xs text-[#888]">
+                        No legal-authority citations were retrieved for this draft. Review all legal
+                        points with counsel.
+                      </p>
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-[#555]">
+                      Template references (not authorities)
+                    </h3>
+                    <ul className="mt-2 space-y-2">
+                      {draft.template_references?.map((reference) => (
+                        <li
+                          key={`${reference.document_title}-${reference.source_file}`}
+                          className="rounded border border-[#e6e6df] bg-[#fafaf8] p-3 text-xs text-[#555]"
+                        >
+                          <strong>{reference.document_title}</strong>
+                          <div className="mt-1">{reference.source_file}</div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
               )}
-            </div>
+            </section>
           </div>
-        </div>
-      </div>
+        )}
+      </main>
     </div>
   );
 }

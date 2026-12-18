@@ -1,0 +1,35 @@
+{"id":"R001","query":"Where does the Contract Act state what agreements qualify as contracts?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"10","expected_pages":[1]}
+{"id":"R002","query":"Which section says who is legally competent to contract?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"11","expected_pages":[1]}
+{"id":"R003","query":"Where can I find the Act's definition of a sound mind for contracting?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"12","expected_pages":[1]}
+{"id":"R004","query":"Which section defines free consent?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"14","expected_pages":[1]}
+{"id":"R005","query":"Find the Contract Act provision defining coercion.","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"15","expected_pages":[1]}
+{"id":"R006","query":"Where is undue influence defined in the Contract Act?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"16","expected_pages":[1]}
+{"id":"R007","query":"Which section defines fraud under the Contract Act?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"17","expected_pages":[1]}
+{"id":"R008","query":"Find the provision that defines misrepresentation.","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"18","expected_pages":[1]}
+{"id":"R009","query":"Where does the Act discuss voidability when consent is not free?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"19","expected_pages":[1]}
+{"id":"R010","query":"Which section covers the lawfulness of consideration and objects?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"23","expected_pages":[2]}
+{"id":"R011","query":"Find the provision concerning an agreement that is partly unlawful in its consideration or object.","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"24","expected_pages":[2]}
+{"id":"R012","query":"Where does the Contract Act address agreements made without consideration?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"25","expected_pages":[2]}
+{"id":"R013","query":"Which provision concerns agreements in restraint of trade?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"27","expected_pages":[2]}
+{"id":"R014","query":"Find the section on agreements that are void for uncertainty.","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"29","expected_pages":[2]}
+{"id":"R015","query":"Where are wagering agreements addressed?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"30","expected_pages":[2]}
+{"id":"R016","query":"Which section defines a contingent contract?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"31","expected_pages":[2]}
+{"id":"R017","query":"Find the provision about the obligations of parties to contracts.","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"37","expected_pages":[2]}
+{"id":"R018","query":"Where does the Act explain the effect of a party refusing to perform a promise wholly?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"39","expected_pages":[2]}
+{"id":"R019","query":"Which provision covers compensation for loss or damage caused by breach of contract?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"73","expected_pages":[4]}
+{"id":"R020","query":"Find the Contract Act section about breach where a penalty is stipulated.","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"74","expected_pages":[4]}
+{"id":"R021","query":"Which documents must be registered under the Registration Act?","expected_source":"legislation/IND_Registration_Act_1908.pdf","expected_section":"17","expected_pages":[6]}
+{"id":"R022","query":"Where does the Registration Act list documents whose registration is optional?","expected_source":"legislation/IND_Registration_Act_1908.pdf","expected_section":"18","expected_pages":[8]}
+{"id":"R023","query":"Find the section specifying the time for presenting documents for registration.","expected_source":"legislation/IND_Registration_Act_1908.pdf","expected_section":"23","expected_pages":[10]}
+{"id":"R024","query":"Which provision identifies the place for registering documents relating to land?","expected_source":"legislation/IND_Registration_Act_1908.pdf","expected_section":"28","expected_pages":[11]}
+{"id":"R025","query":"What section describes the effect of not registering a document that must be registered?","expected_source":"legislation/IND_Registration_Act_1908.pdf","expected_section":"49","expected_pages":[17]}
+{"id":"R026","query":"Which Stamp Act section lists instruments chargeable with duty?","expected_source":"legislation/UP_Indian_Stamp_Act_1899_UP_Amended.pdf","expected_section":"3","expected_pages":[2]}
+{"id":"R027","query":"Find the provision for multiple instruments used in one transaction of sale, mortgage, or settlement.","expected_source":"legislation/UP_Indian_Stamp_Act_1899_UP_Amended.pdf","expected_section":"4","expected_pages":[2]}
+{"id":"R028","query":"Where does the Stamp Act address instruments relating to several distinct matters?","expected_source":"legislation/UP_Indian_Stamp_Act_1899_UP_Amended.pdf","expected_section":"5","expected_pages":[2]}
+{"id":"R029","query":"Which section explains who is responsible for paying stamp duties?","expected_source":"legislation/UP_Indian_Stamp_Act_1899_UP_Amended.pdf","expected_section":"29","expected_pages":[3]}
+{"id":"R030","query":"Find the provision about instruments that are not duly stamped and their admissibility in evidence.","expected_source":"legislation/UP_Indian_Stamp_Act_1899_UP_Amended.pdf","expected_section":"35","expected_pages":[3]}
+{"id":"R031","query":"कौन से समझौते अनुबंध माने जाते हैं?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"10","expected_pages":[1]}
+{"id":"R032","query":"अनुबंध करने के लिए कौन सक्षम है, यह किस धारा में बताया गया है?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"11","expected_pages":[1]}
+{"id":"R033","query":"व्यापार पर रोक लगाने वाले समझौते किस धारा में आते हैं?","expected_source":"legislation/IND_Contract_Act_1872.pdf","expected_section":"27","expected_pages":[2]}
+{"id":"R034","query":"किस अधिनियम की धारा में अनिवार्य रूप से पंजीकृत किए जाने वाले दस्तावेज़ बताए गए हैं?","expected_source":"legislation/IND_Registration_Act_1908.pdf","expected_section":"17","expected_pages":[6]}
+{"id":"R035","query":"बिना उचित स्टाम्प वाले दस्तावेज़ को साक्ष्य में स्वीकार करने के बारे में कौन सी धारा है?","expected_source":"legislation/UP_Indian_Stamp_Act_1899_UP_Amended.pdf","expected_section":"35","expected_pages":[3]}
