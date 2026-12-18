@@ -6,4 +6,3 @@ python-dotenv
 python-multipart
 pypdf>=5.0
 pgvector>=0.3
-sentence-transformers>=5.0,<7.0
