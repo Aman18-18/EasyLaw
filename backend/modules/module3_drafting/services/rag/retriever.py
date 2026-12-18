@@ -58,34 +58,36 @@ def _retrieve_from_corpus(
     section_number = _section_query(query)
     with get_rag_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                f"""
-                SELECT c.id, d.id, d.document_title, d.act_name,
-                       d.source_file, d.source_type, c.section_number,
-                       c.page_map, c.chunk_text,
-                       1 - (c.embedding <=> %s) AS semantic_similarity
-                FROM {chunk_table} AS c
-                JOIN {document_table} AS d ON d.id = c.document_id
-                WHERE d.is_current_version = TRUE
-                  AND d.document_type = %s
-                  AND (%s = 'all' OR d.document_type = %s)
-                  AND (%s = 'all' OR d.jurisdiction = ANY(%s))
-                  AND c.embedding IS NOT NULL
-                ORDER BY c.embedding <=> %s
-                LIMIT %s
-                """,
-                (
-                    Vector(embedding),
-                    document_type,
-                    document_type,
-                    document_type,
-                    "all" if jurisdiction_filter is None else "filtered",
-                    jurisdiction_filter or ["India"],
-                    Vector(embedding),
-                    top_k,
-                ),
-            )
-            semantic = _query_rows(cursor, query)
+            semantic = []
+            if embedding is not None:
+                cursor.execute(
+                    f"""
+                    SELECT c.id, d.id, d.document_title, d.act_name,
+                           d.source_file, d.source_type, c.section_number,
+                           c.page_map, c.chunk_text,
+                           1 - (c.embedding <=> %s) AS semantic_similarity
+                    FROM {chunk_table} AS c
+                    JOIN {document_table} AS d ON d.id = c.document_id
+                    WHERE d.is_current_version = TRUE
+                      AND d.document_type = %s
+                      AND (%s = 'all' OR d.document_type = %s)
+                      AND (%s = 'all' OR d.jurisdiction = ANY(%s))
+                      AND c.embedding IS NOT NULL
+                    ORDER BY c.embedding <=> %s
+                    LIMIT %s
+                    """,
+                    (
+                        Vector(embedding),
+                        document_type,
+                        document_type,
+                        document_type,
+                        "all" if jurisdiction_filter is None else "filtered",
+                        jurisdiction_filter or ["India"],
+                        Vector(embedding),
+                        top_k,
+                    ),
+                )
+                semantic = _query_rows(cursor, query)
 
             cursor.execute(
                 f"""
@@ -125,6 +127,30 @@ def _retrieve_from_corpus(
                 ),
             )
             lexical = _query_rows(cursor, query)
+
+            if not semantic and not lexical:
+                cursor.execute(
+                    f"""
+                    SELECT c.id, d.id, d.document_title, d.act_name,
+                           d.source_file, d.source_type, c.section_number,
+                           c.page_map, c.chunk_text,
+                           NULL::double precision AS semantic_similarity
+                    FROM {chunk_table} AS c
+                    JOIN {document_table} AS d ON d.id = c.document_id
+                    WHERE d.is_current_version = TRUE
+                      AND d.document_type = %s
+                      AND (%s = 'all' OR d.jurisdiction = ANY(%s))
+                    ORDER BY c.id ASC
+                    LIMIT %s
+                    """,
+                    (
+                        document_type,
+                        "all" if jurisdiction_filter is None else "filtered",
+                        jurisdiction_filter or ["India"],
+                        top_k,
+                    ),
+                )
+                lexical = _query_rows(cursor, query)
 
     return reciprocal_rank_fusion(semantic, lexical, limit=top_k)
 

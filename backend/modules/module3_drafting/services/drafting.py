@@ -51,13 +51,15 @@ def generate_case_draft(case_data, document_type, overrides):
     if not api_key:
         raise DraftingError("GROQ_API_KEY is not configured.")
 
+    embedder = None
     try:
         embedder = _embedder()
+    except ImportError:
+        # Lightweight cloud deployments (e.g. Render free tier) omit
+        # sentence-transformers/torch and fall back to PostgreSQL FTS retrieval.
+        print("[module3] sentence-transformers not installed; using Postgres FTS retrieval")
     except Exception as error:
-        raise DraftingError(
-            "The Module 3 embedding model could not be loaded. Install the backend "
-            "requirements and make the model available before generating drafts."
-        ) from error
+        print(f"[module3] embedding model unavailable ({error}); using Postgres FTS retrieval")
     provided_data = {
         key: value
         for key, value in case_data.items()
@@ -77,7 +79,7 @@ def generate_case_draft(case_data, document_type, overrides):
         ]
         if isinstance(value, str) and value.strip()
     )
-    query_embedding = embedder.encode_query(query)
+    query_embedding = embedder.encode_query(query) if embedder is not None else None
     template_sources = retrieve_template(
         query, query_embedding, document_type=document_type
     )
@@ -209,6 +211,6 @@ def generate_case_draft(case_data, document_type, overrides):
         "citations": citations,
         "template_references": template_references,
         "template_document_id": template_sources[0]["document_id"],
-        "embedding_model": embedder.model_id,
+        "embedding_model": embedder.model_id if embedder is not None else "postgres-fts-fallback",
         "generation_model": GENERATION_MODEL,
     }
