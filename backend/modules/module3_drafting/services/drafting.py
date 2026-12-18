@@ -11,6 +11,7 @@ from .template_catalog import TEMPLATE_LABELS
 
 
 GENERATION_MODEL = "openai/gpt-oss-20b"
+FALLBACK_GENERATION_MODEL = "openai/gpt-oss-120b"
 
 
 class DraftingError(RuntimeError):
@@ -150,26 +151,41 @@ def generate_case_draft(case_data, document_type, overrides):
     ]
     citations = None
     draft_text = ""
+    used_model = GENERATION_MODEL
     for attempt in range(3):
-        try:
-            response = client.chat.completions.create(
-                model=GENERATION_MODEL,
-                messages=messages,
-                temperature=0.1,
-                max_tokens=4096,
+        draft_text = ""
+        last_finish_reason = None
+        for model_name in (GENERATION_MODEL, FALLBACK_GENERATION_MODEL):
+            try:
+                response = client.chat.completions.create(
+                    model=model_name,
+                    messages=messages,
+                    temperature=0.1,
+                    max_completion_tokens=8192,
+                    reasoning_effort="low",
+                )
+            except Exception as error:
+                if model_name == FALLBACK_GENERATION_MODEL:
+                    raise DraftingError(
+                        "The Groq drafting request failed. Check the API key and provider "
+                        "availability, then try again."
+                    ) from error
+                print(f"[module3] model {model_name} failed ({error}); trying {FALLBACK_GENERATION_MODEL}")
+                continue
+            choice = response.choices[0] if response.choices else None
+            last_finish_reason = choice.finish_reason if choice else None
+            draft_text = ((choice.message.content or "").strip()) if choice else ""
+            if draft_text:
+                used_model = model_name
+                break
+            print(
+                f"[module3] empty content from {model_name} "
+                f"(attempt={attempt + 1}, finish_reason={last_finish_reason})"
             )
-        except Exception as error:
-            raise DraftingError(
-                "The Groq drafting request failed. Check the API key and provider "
-                "availability, then try again."
-            ) from error
-        draft_text = (
-            (response.choices[0].message.content or "").strip()
-            if response.choices
-            else ""
-        )
         if not draft_text:
-            raise DraftingError("The generation provider returned an empty draft.")
+            raise DraftingError(
+                "The generation provider returned an empty draft."
+            )
         try:
             citations = validate_legal_citations(draft_text, legal_sources)
             break
@@ -212,5 +228,5 @@ def generate_case_draft(case_data, document_type, overrides):
         "template_references": template_references,
         "template_document_id": template_sources[0]["document_id"],
         "embedding_model": embedder.model_id if embedder is not None else "postgres-fts-fallback",
-        "generation_model": GENERATION_MODEL,
+        "generation_model": used_model,
     }
